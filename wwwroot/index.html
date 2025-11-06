@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>WeatherDataset UI</title>
+  <style>
+    body{font-family:Segoe UI,Arial;background:#f7f9fc;color:#222;margin:0;padding:20px}
+    header{display:flex;align-items:center;gap:12px}
+    h1{margin:0;font-size:20px}
+    .container{max-width:1100px;margin:18px auto}
+    table{width:100%;border-collapse:collapse;margin-top:12px}
+    th,td{padding:8px;border:1px solid #ddd;text-align:left}
+    th{background:#f0f4f8}
+    .controls{display:flex;gap:8px;align-items:center;margin-top:12px}
+    .form-row{display:flex;gap:8px;margin-top:8px}
+    input,select,textarea{padding:6px;border:1px solid #bbb;border-radius:4px}
+    button{padding:6px 10px;border:none;border-radius:4px;background:#0078d4;color:white;cursor:pointer}
+    button.secondary{background:#666}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>WeatherDataset — Interfaz básica</h1>
+      <small>Interactúa con los endpoints CRUD</small>
+    </header>
+
+    <section class="controls">
+      <label>Page: <input id="page" type="number" value="1" min="1" style="width:80px"></label>
+      <label>PageSize: <input id="pageSize" type="number" value="10" min="1" style="width:80px"></label>
+      <button id="load">Cargar registros</button>
+      <button id="refresh" class="secondary">Refrescar</button>
+    </section>
+
+    <section id="list">
+      <table id="recordsTable">
+        <thead>
+          <tr><th>Index</th><th>Date</th><th>Summary</th><th>Temp (C)</th><th>Precip</th><th>DailySummary</th><th>Acciones</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section style="margin-top:20px">
+      <h3 id="formTitle">Crear nuevo registro</h3>
+      <form id="recordForm">
+        <div class="form-row">
+          <label>Fecha: <input id="FormattedDate" type="datetime-local"></label>
+          <label>Summary: <input id="Summary" type="text"></label>
+          <label>PrecipType: <input id="PrecipType" type="text"></label>
+        </div>
+        <div class="form-row">
+          <label>Temperature (C): <input id="TemperatureC" type="number" step="0.01"></label>
+          <label>ApparentTemperature (C): <input id="ApparentTemperatureC" type="number" step="0.01"></label>
+          <label>Humidity: <input id="Humidity" type="number" step="0.01"></label>
+        </div>
+        <div class="form-row">
+          <label>WindSpeed (km/h): <input id="WindSpeedKmh" type="number" step="0.01"></label>
+          <label>Visibility (km): <input id="VisibilityKm" type="number" step="0.01"></label>
+          <label>CloudCover: <input id="CloudCover" type="number" step="0.01"></label>
+        </div>
+        <div class="form-row">
+          <label>Pressure (mb): <input id="PressureMillibars" type="number" step="0.01"></label>
+          <label style="flex:1">DailySummary: <input id="DailySummary" type="text" style="width:100%"></label>
+        </div>
+        <div style="margin-top:8px">
+          <button id="submit">Crear</button>
+          <button id="cancel" type="button" class="secondary">Cancelar</button>
+        </div>
+      </form>
+    </section>
+
+  </div>
+
+<script>
+const apiBase = '';
+let editingIndex = null;
+
+function qs(id){ return document.getElementById(id); }
+
+async function loadRecords(){
+  const page = qs('page').value || 1;
+  const pageSize = qs('pageSize').value || 10;
+  const res = await fetch(`${apiBase}/records?page=${page}&pageSize=${pageSize}`);
+  if(!res.ok){ alert('Error cargando registros'); return; }
+  const data = await res.json();
+  renderTable(data.items);
+}
+
+function renderTable(items){
+  const tbody = qs('recordsTable').querySelector('tbody');
+  tbody.innerHTML = '';
+  items.forEach((it, idx) => {
+    const tr = document.createElement('tr');
+    const indexCell = document.createElement('td');
+    indexCell.textContent = idx; // index relative to page
+    // But API uses global index; include link to global index if present
+    const globalIndex = (parseInt(qs('page').value || 1)-1)*(parseInt(qs('pageSize').value||10)) + idx;
+    tr.innerHTML = `
+      <td>${globalIndex}</td>
+      <td>${it.formattedDate ?? it.FormattedDate ?? ''}</td>
+      <td>${it.summary ?? it.Summary ?? ''}</td>
+      <td>${it.temperatureC ?? it.TemperatureC ?? ''}</td>
+      <td>${it.precipType ?? it.PrecipType ?? ''}</td>
+      <td>${it.dailySummary ?? it.DailySummary ?? ''}</td>
+    `;
+    const actions = document.createElement('td');
+    const delBtn = document.createElement('button');
+    delBtn.textContent = 'Borrar';
+    delBtn.className = 'secondary';
+    delBtn.onclick = () => doDelete(globalIndex);
+    const editBtn = document.createElement('button');
+    editBtn.textContent = 'Editar';
+    editBtn.onclick = () => loadIntoForm(it, globalIndex);
+    actions.appendChild(editBtn);
+    actions.appendChild(delBtn);
+    tr.appendChild(actions);
+    tbody.appendChild(tr);
+  });
+}
+
+function loadIntoForm(item, idx){
+  editingIndex = idx;
+  qs('formTitle').textContent = `Editar registro ${idx}`;
+  qs('FormattedDate').value = item.formattedDate ? toLocalInput(item.formattedDate) : '';
+  qs('Summary').value = item.summary ?? item.Summary ?? '';
+  qs('PrecipType').value = item.precipType ?? item.PrecipType ?? '';
+  qs('TemperatureC').value = item.temperatureC ?? item.TemperatureC ?? '';
+  qs('ApparentTemperatureC').value = item.apparentTemperatureC ?? item.ApparentTemperatureC ?? '';
+  qs('Humidity').value = item.humidity ?? item.Humidity ?? '';
+  qs('WindSpeedKmh').value = item.windSpeedKmh ?? item.WindSpeedKmh ?? '';
+  qs('VisibilityKm').value = item.visibilityKm ?? item.VisibilityKm ?? '';
+  qs('CloudCover').value = item.cloudCover ?? item.CloudCover ?? '';
+  qs('PressureMillibars').value = item.pressureMillibars ?? item.PressureMillibars ?? '';
+  qs('DailySummary').value = item.dailySummary ?? item.DailySummary ?? '';
+  qs('submit').textContent = 'Guardar';
+}
+
+function toLocalInput(dt){
+  // try parse and format to yyyy-MM-ddTHH:mm
+  const d = new Date(dt);
+  if(isNaN(d)) return '';
+  const pad = (n)=>n.toString().padStart(2,'0');
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+async function doDelete(index){
+  if(!confirm(`Borrar registro ${index}?`)) return;
+  const res = await fetch(`${apiBase}/records/${index}`,{ method: 'DELETE' });
+  if(res.ok){ alert('Borrado'); loadRecords(); } else { alert('Error al borrar'); }
+}
+
+async function submitForm(e){
+  e.preventDefault();
+  const payload = {
+    FormattedDate: qs('FormattedDate').value ? new Date(qs('FormattedDate').value).toISOString() : null,
+    Summary: qs('Summary').value,
+    PrecipType: qs('PrecipType').value || null,
+    TemperatureC: parseFloat(qs('TemperatureC').value) || 0,
+    ApparentTemperatureC: parseFloat(qs('ApparentTemperatureC').value) || 0,
+    Humidity: parseFloat(qs('Humidity').value) || 0,
+    WindSpeedKmh: parseFloat(qs('WindSpeedKmh').value) || 0,
+    WindBearingDegrees: 0,
+    VisibilityKm: parseFloat(qs('VisibilityKm').value) || 0,
+    CloudCover: parseFloat(qs('CloudCover').value) || 0,
+    PressureMillibars: parseFloat(qs('PressureMillibars').value) || 0,
+    DailySummary: qs('DailySummary').value
+  };
+
+  if(editingIndex===null){
+    const res = await fetch(`${apiBase}/records`,{ method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+    if(res.status===201){ alert('Creado'); resetForm(); loadRecords(); }
+    else { alert('Error al crear'); }
+  } else {
+    const res = await fetch(`${apiBase}/records/${editingIndex}`,{ method:'PUT', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+    if(res.status===204){ alert('Actualizado'); resetForm(); loadRecords(); }
+    else { alert('Error al actualizar'); }
+  }
+}
+
+function resetForm(){
+  editingIndex = null;
+  qs('formTitle').textContent = 'Crear nuevo registro';
+  qs('recordForm').reset();
+  qs('submit').textContent = 'Crear';
+}
+
+qs('load').addEventListener('click', loadRecords);
+qs('refresh').addEventListener('click', loadRecords);
+qs('recordForm').addEventListener('submit', submitForm);
+qs('cancel').addEventListener('click', resetForm);
+
+// load initial
+loadRecords();
+</script>
+</body>
+</html>
